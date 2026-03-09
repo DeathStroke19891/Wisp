@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include "mpc.h"
 
 #ifdef _WIN32
@@ -22,6 +23,57 @@ void add_history(char* unused) {}
 #endif
 
 #define PROJECT_NAME "wisp"
+#define MAX(x, y) (((x) >= (y)) ? (x) : (y))
+#define MIN(x, y) (((x) > (y)) ? (y) : (x))
+
+long eval_op(char* op, long first, long second) {
+    long result = 0;
+
+    if(strcmp(op, "+") == 0) {
+        result = first + second;
+    } else if (strcmp(op, "-") == 0) {
+        result = first - second;
+    } else if (strcmp(op, "*") == 0) {
+        result = first * second;
+    } else if (strcmp(op, "/") == 0) {
+        result = first / second;
+    } else if (strcmp(op, "max") == 0) {
+    result = MAX(first, second);
+    } else if (strcmp(op, "min") == 0) {
+        result = MIN(first, second);
+    } else if (strcmp(op, "^") == 0) {
+        result = powl(first, second);
+    } else if (strcmp(op, "%") == 0) {
+        result = first % second;
+    }
+    return result;
+}
+
+long eval(mpc_ast_t* ast) {
+    if(strcmp(ast->tag, "expr|number|regex") == 0){
+        return strtol(ast->contents, NULL, 10);
+    }
+    char* op;
+    long result;
+    long trailing;
+
+    op = ast->children[1]->contents;
+    result = eval(ast->children[2]);
+
+    int i = 3;
+
+    while(strstr(ast->children[i]->tag, "expr")) {
+        trailing = eval(ast->children[i]);
+        result = eval_op(op, result, trailing);
+        i++;
+    }
+
+    if(i==3 && strcmp(op, "-") == 0) {
+        return -1 * result;
+    }
+
+    return result;
+}
 
 int main(int argc, char **argv) {
     if (argc != 1) {
@@ -37,7 +89,7 @@ int main(int argc, char **argv) {
     mpca_lang(MPCA_LANG_DEFAULT,
         "                                                     \
         number   : /-?[0-9]+/ ;                             \
-        operator : '+' | '-' | '*' | '/' ;                  \
+        operator : '+' | '-' | '*' | '/' | \"max\" | \"min\" | '^' | '%' ; \
         expr     : <number> | '(' <operator> <expr>+ ')' ;  \
         wisp    : /^/ <operator> <expr>+ /$/ ;             \
         ",
@@ -55,10 +107,11 @@ int main(int argc, char **argv) {
         mpc_result_t r;
         if (mpc_parse("<stdin>", input, Wisp, &r)) {
 
-            mpc_ast_print(r.output);
+            mpc_ast_t* ast = r.output;
+            long result = eval(ast);
+            printf("%ld\n", result);
             mpc_ast_delete(r.output);
         } else {
-
             mpc_err_print(r.error);
             mpc_err_delete(r.error);
         }
