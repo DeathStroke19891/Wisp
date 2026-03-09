@@ -26,36 +26,83 @@ void add_history(char* unused) {}
 #define MAX(x, y) (((x) >= (y)) ? (x) : (y))
 #define MIN(x, y) (((x) > (y)) ? (y) : (x))
 
-long eval_op(char* op, long first, long second) {
-    long result = 0;
+typedef struct {
+    int type;
+    long num;
+    int err;
+} lval;
 
-    if(strcmp(op, "+") == 0) {
-        result = first + second;
-    } else if (strcmp(op, "-") == 0) {
-        result = first - second;
-    } else if (strcmp(op, "*") == 0) {
-        result = first * second;
-    } else if (strcmp(op, "/") == 0) {
-        result = first / second;
-    } else if (strcmp(op, "max") == 0) {
-    result = MAX(first, second);
-    } else if (strcmp(op, "min") == 0) {
-        result = MIN(first, second);
-    } else if (strcmp(op, "^") == 0) {
-        result = powl(first, second);
-    } else if (strcmp(op, "%") == 0) {
-        result = first % second;
-    }
-    return result;
+enum { LVAL_NUM, LVAL_ERR };
+enum { LERR_DIV_ZERO, LERR_BAD_OP, LERR_BAD_NUM };
+
+lval lval_num(long x) {
+    lval v;
+    v.type = LVAL_NUM;
+    v.num = x;
+    return v;
 }
 
-long eval(mpc_ast_t* ast) {
-    if(strcmp(ast->tag, "expr|number|regex") == 0){
-        return strtol(ast->contents, NULL, 10);
+lval lval_err(int x) {
+    lval v;
+    v.type = LVAL_ERR;
+    v.err = x;
+    return v;
+}
+
+void lval_print(lval v) {
+    switch (v.type) {
+        case LVAL_NUM: printf("%li", v.num); break;
+        case LVAL_ERR:
+        if (v.err == LERR_DIV_ZERO) {
+            printf("Error: Division By Zero!");
+        }
+        if (v.err == LERR_BAD_OP)   {
+            printf("Error: Invalid Operator!");
+        }
+        if (v.err == LERR_BAD_NUM)  {
+            printf("Error: Invalid Number!");
+        }
+        break;
     }
+}
+
+void lval_println(lval v) { lval_print(v); putchar('\n'); }
+
+lval eval_op(char* op, lval x, lval y) {
+
+    if (x.type == LVAL_ERR) { return x; }
+    if (y.type == LVAL_ERR) { return y; }
+
+    if (strcmp(op, "+") == 0) { return lval_num(x.num + y.num); }
+    if (strcmp(op, "-") == 0) { return lval_num(x.num - y.num); }
+    if (strcmp(op, "*") == 0) { return lval_num(x.num * y.num); }
+    if (strcmp(op, "/") == 0) {
+        return y.num == 0
+        ? lval_err(LERR_DIV_ZERO)
+        : lval_num(x.num / y.num);
+    }
+    if (strcmp(op, "min") == 0) { return lval_num(MIN(x.num, y.num)); }
+    if (strcmp(op, "max") == 0) { return lval_num(MAX(x.num, y.num)); }
+    if (strcmp(op, "^") == 0) { return lval_num(powl(x.num, y.num)); }
+    if (strcmp(op, "%") == 0) {
+        return y.num == 0
+        ? lval_err(LERR_DIV_ZERO)
+        : lval_num(x.num % y.num);
+    }
+
+    return lval_err(LERR_BAD_OP);
+}
+
+lval eval(mpc_ast_t* ast) {
+    if (strstr(ast->tag, "number")) {
+        errno = 0;
+        long x = strtol(ast->contents, NULL, 10);
+        return errno != ERANGE ? lval_num(x) : lval_err(LERR_BAD_NUM);
+    }
+
     char* op;
-    long result;
-    long trailing;
+    lval result;
+    lval trailing;
 
     op = ast->children[1]->contents;
     result = eval(ast->children[2]);
@@ -69,7 +116,7 @@ long eval(mpc_ast_t* ast) {
     }
 
     if(i==3 && strcmp(op, "-") == 0) {
-        return -1 * result;
+        result.num = -1 * result.num;
     }
 
     return result;
@@ -108,9 +155,9 @@ int main(int argc, char **argv) {
         if (mpc_parse("<stdin>", input, Wisp, &r)) {
 
             mpc_ast_t* ast = r.output;
-            long result = eval(ast);
-            printf("%ld\n", result);
-            mpc_ast_delete(r.output);
+            lval result = eval(ast);
+            lval_println(result);
+            mpc_ast_delete(ast);
         } else {
             mpc_err_print(r.error);
             mpc_err_delete(r.error);
