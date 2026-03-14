@@ -15,6 +15,9 @@ m_dep = cc.find_library('m')
 sources = [
   'src/main.c',
   'src/mpc.c',
+  'src/types.c',
+  'src/eval.c',
+  'src/ops.c',
 ]
 
 exe = executable(
