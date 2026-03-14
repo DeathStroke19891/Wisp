@@ -6,8 +6,10 @@ project(
   default_options : ['warning_level=3'],
 )
 
+cc = meson.get_compiler('c')
 # System dependency
 libedit_dep = dependency('libedit')
+m_dep = cc.find_library('m')
 
 # All sources including mpc
 sources = [
@@ -18,7 +20,7 @@ sources = [
 exe = executable(
   'wisp',
   sources,
-  dependencies : [libedit_dep],
+  dependencies : [libedit_dep, m_dep],
   install : true,
 )
 
